@@ -1,7 +1,7 @@
 // LARCERTO Digital — base demonstrativa única (compartilhada por admin e cliente)
 // Todos os nomes, valores, endereços e imagens são FICTÍCIOS.
 
-export const TODAY = '2026-12-18';
+export const TODAY = '2026-12-23'; // data-âncora da demonstração
 
 export const STAGES = [
   { key: 'projeto', nome: 'Projeto e documentação', simples: 'Projeto', peso: 5, dur: 20, desc: 'Aprovação dos projetos, licenças e alvará da sua casa.' },
@@ -225,7 +225,7 @@ function buildCams(o) {
   }));
 }
 
-export function buildDB() {
+export function buildBaseDB() {
   seed = 7;
   const obras = OBRAS_SEED.map((o) => {
     const etapas = buildEtapas(o);
@@ -280,27 +280,37 @@ export function buildDB() {
   };
 }
 
-export const ROLES = ['Administrador', 'Gestor de obras', 'Engenheiro', 'Colaborador operacional', 'Atendimento', 'Cliente'];
+export const ROLES = ['Administrador', 'Gestor de obras', 'Engenheiro', 'Colaborador operacional', 'Atendimento', 'Comercial', 'Financeiro', 'Corretor', 'Cliente'];
+export const STAFF_ROLES = ROLES.filter((r) => r !== 'Corretor' && r !== 'Cliente');
 export const PERMS = [
-  ['Dashboard executivo', [1, 1, 1, 0, 1, 0]],
-  ['Obras — visualizar', [1, 1, 1, 1, 1, 'Próprias']],
-  ['Obras — cadastrar e editar', [1, 1, 1, 0, 0, 0]],
-  ['Cronograma — editar', [1, 1, 1, 0, 0, 0]],
-  ['Checklist — atualizar itens', [1, 1, 1, 1, 0, 0]],
-  ['Diário de obra — registrar', [1, 1, 1, 1, 0, 0]],
-  ['Câmeras', [1, 1, 1, 1, 1, 'Próprias']],
-  ['Financeiro interno', [1, 1, 0, 0, 0, 0]],
-  ['Documentos restritos', [1, 1, 1, 0, 0, 0]],
-  ['Documentos publicados', [1, 1, 1, 1, 1, 'Próprios']],
-  ['Clientes e convites', [1, 1, 0, 0, 1, 0]],
-  ['Equipe e permissões', [1, 0, 0, 0, 0, 0]],
+  ['Dashboard executivo', [1, 1, 1, 0, 1, 1, 1, 0, 0]],
+  ['Obras — visualizar', [1, 1, 1, 1, 1, 0, 1, 0, 'Próprias']],
+  ['Obras — cadastrar e editar', [1, 1, 1, 0, 0, 0, 0, 0, 0]],
+  ['Cronograma e checklist', [1, 1, 1, 1, 0, 0, 0, 0, 'Leitura']],
+  ['Câmeras', [1, 1, 1, 1, 1, 0, 0, 0, 'Próprias']],
+  ['CRM — pipeline consolidado', [1, 0, 0, 0, 1, 1, 0, 0, 0]],
+  ['CRM — pipeline individual', [1, 0, 0, 0, 0, 1, 0, 'Próprio', 0]],
+  ['Imóveis — cadastro', [1, 0, 0, 0, 0, 1, 0, 0, 0]],
+  ['Catálogo e reservas', [1, 0, 0, 0, 1, 1, 0, 'Solicitar', 0]],
+  ['Aprovar reserva e venda', [1, 0, 0, 0, 0, 1, 0, 0, 0]],
+  ['Financeiro gerencial', [1, 0, 0, 0, 0, 0, 1, 0, 0]],
+  ['Comissões', [1, 0, 0, 0, 0, 1, 1, 'Próprias', 0]],
+  ['Financeiro individual do comprador', [1, 0, 0, 0, 1, 0, 1, 0, 'Próprio']],
+  ['Documentos técnicos', [1, 1, 1, 0, 0, 0, 0, 0, 0]],
+  ['Documentos financeiros', [1, 0, 0, 0, 0, 0, 1, 0, 0]],
+  ['Documentos pessoais de clientes', [1, 0, 0, 0, 1, 1, 0, 'Próprios leads', 'Próprios']],
+  ['Clientes e convites', [1, 1, 0, 0, 1, 1, 0, 0, 0]],
+  ['Corretores e regras de comissão', [1, 0, 0, 0, 0, 1, 1, 0, 0]],
+  ['Equipe e configurações', [1, 0, 0, 0, 0, 0, 0, 0, 0]],
 ];
 export const NAV_ACCESS = {
-  Administrador: ['dash', 'obras', 'cams', 'fin', 'docs', 'clientes', 'equipe'],
-  'Gestor de obras': ['dash', 'obras', 'cams', 'fin', 'docs', 'clientes'],
+  Administrador: ['dash', 'obras', 'cams', 'crm', 'fin', 'docs', 'clientes', 'equipe'],
+  'Gestor de obras': ['dash', 'obras', 'cams', 'docs', 'clientes'],
   Engenheiro: ['dash', 'obras', 'cams', 'docs'],
   'Colaborador operacional': ['obras', 'cams'],
-  Atendimento: ['dash', 'obras', 'docs', 'clientes'],
+  Atendimento: ['dash', 'obras', 'crm', 'docs', 'clientes'],
+  Comercial: ['dash', 'crm', 'docs', 'clientes'],
+  Financeiro: ['dash', 'obras', 'fin', 'docs'],
 };
 
 // progresso previsto (cronograma) e realizado numa data — usado nos gráficos

@@ -2,31 +2,36 @@ import React, { useMemo, useState, useEffect } from 'react';
 import {
   LayoutGrid, Building2, Video, Wallet, FolderOpen, Users, ShieldCheck, Bell, Sun, Moon, LogOut, Search, Plus, ArrowUpRight,
   AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, LayoutList, Grid2x2, Filter, Upload, Eye, Send, Link2, Power, RotateCcw,
-  Smartphone, Clock, CircleCheck, WifiOff, FileWarning, Menu, X, UserPlus, MoreHorizontal,
+  Smartphone, Clock, CircleCheck, WifiOff, FileWarning, Menu, X, UserPlus, MoreHorizontal, Handshake, KeyRound, Briefcase, TrendingUp, Settings2,
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar as RBar, PieChart, Pie, Cell, Legend, Line, ComposedChart } from 'recharts';
 import { Logo, Symbol, Diamonds } from './art.jsx';
-import { STAGES, TODAY, obraProgress, currentStageIdx, stageState, plannedAt, realAt, isLate, addDays, diffDays, pd, iso, newObra, finSummary, ROLES, PERMS, NAV_ACCESS, DOC_CATS } from './data.js';
+import { STAGES, TODAY, obraProgress, currentStageIdx, stageState, plannedAt, realAt, isLate, addDays, diffDays, pd, iso, newObra, finSummary, ROLES, STAFF_ROLES, PERMS, NAV_ACCESS, DOC_CATS } from './data.js';
 import { useStore, Pill, Bar, Ring, Modal, Drawer, Empty, Skeleton, Field, Seg, Avatar, fmtBRL, fmtK, fmtDate, fmtShort, fmtMonth, pct, DemoTag } from './ui.jsx';
 import { ObraImg, CamFeed, CamModal, DocViewer } from './shared.jsx';
 import { ObraPanel } from './obra.jsx';
+import { CrmModule } from './crm.jsx';
+import { FinanceModule } from './finance.jsx';
+import { DocsCenter } from './docs.jsx';
+import { crmKpis, cashBalance, cashEntries, allDocs, isDocPending, obraFinance, brokerName } from './biz.js';
 
 export const C = { lime: '#BEFA0D', deep: '#01282A', struct: '#00522C', concrete: '#898A8E', sage: '#8CCBA8', sand: '#D9CFA8' };
 
 const NAV = [
-  { id: 'dash', l: 'Dashboard', icon: LayoutGrid },
-  { id: 'obras', l: 'Obras', icon: Building2 },
-  { id: 'cams', l: 'Câmeras', icon: Video },
-  { id: 'fin', l: 'Financeiro', icon: Wallet },
-  { id: 'docs', l: 'Documentos', icon: FolderOpen },
-  { id: 'clientes', l: 'Clientes', icon: Users },
-  { id: 'equipe', l: 'Equipe e permissões', icon: ShieldCheck },
+  { id: 'dash', l: 'Dashboard executivo', icon: LayoutGrid },
+  { id: 'obras', l: 'Obras', icon: Building2, g: 'Operação' },
+  { id: 'cams', l: 'Câmeras', icon: Video, g: 'Operação' },
+  { id: 'crm', l: 'CRM comercial', icon: Handshake, g: 'Comercial' },
+  { id: 'clientes', l: 'Clientes', icon: Users, g: 'Comercial' },
+  { id: 'fin', l: 'Gestão financeira', icon: Wallet, g: 'Gestão' },
+  { id: 'docs', l: 'Documentos', icon: FolderOpen, g: 'Gestão' },
+  { id: 'equipe', l: 'Equipe e configurações', icon: ShieldCheck, g: 'Gestão' },
 ];
 
 export const pendencias = (o) => {
   const late = o.etapas.filter((_, i) => isLate(o, i)).length;
   const conf = o.etapas.flatMap((e) => e.tasks).filter((t) => t.status === 'Aguardando conferência').length;
-  const docs = o.docs.filter((d) => ['Pendente', 'Aguardando assinatura'].includes(d.status)).length;
+  const docs = o.docs.filter(isDocPending).length;
   const cams = o.cams.filter((c) => !c.online).length && o.status !== 'Concluída' ? o.cams.filter((c) => !c.online).length : 0;
   return { late, conf, docs, cams, total: late + conf + docs + cams };
 };
@@ -67,9 +72,10 @@ export function AdminApp() {
     if (p.docs) out.push({ o, sev: 'warn', txt: `${p.docs} documento(s) pendente(s)`, icon: FileWarning });
     if (p.conf) out.push({ o, sev: 'info', txt: `${p.conf} item(ns) aguardando conferência`, icon: Clock });
     return out;
-  }), [db]);
+  }).concat(db.opps.filter((op) => op.status === 'Ativa' && op.reserva?.status === 'Solicitada').map((op) => ({ sev: 'warn', txt: `Reserva de ${op.imovelId} aguardando aprovação`, sub: `${op.id} · ${op.cliente.nome} · ${brokerName(db, op.corretorId)}`, icon: KeyRound, to: ['crm'] })))
+    .concat(db.comissoes.filter((c) => c.status === 'Em aprovação').map((c) => ({ sev: 'info', txt: `Comissão de ${brokerName(db, c.corretorId)} em aprovação`, sub: `${c.oppId} · ${fmtBRL(c.valor)}`, icon: Wallet, to: ['fin'] }))), [db]);
 
-  const titles = { dash: 'Visão da operação', obras: 'Obras', cams: 'Câmeras', fin: 'Financeiro', docs: 'Central de documentos', clientes: 'Clientes', equipe: 'Equipe e permissões' };
+  const titles = { dash: 'Visão executiva', obras: 'Obras', cams: 'Câmeras', crm: 'CRM comercial', fin: 'Gestão financeira', docs: 'Central de documentos', clientes: 'Clientes', equipe: 'Equipe e configurações' };
   const obra = obraId && db.obras.find((o) => o.id === obraId);
 
   return (
@@ -82,17 +88,19 @@ export function AdminApp() {
         </div>
         <span className="env">Ambiente de gestão</span>
         <nav aria-label="Navegação principal">
-          {NAV.filter((n) => allowed.includes(n.id)).map((n) => (
-            <button key={n.id} className={page === n.id ? 'on' : ''} onClick={() => go(n.id)} aria-current={page === n.id ? 'page' : undefined}>
+          {NAV.filter((n) => allowed.includes(n.id)).map((n, i, arr) => (
+            <React.Fragment key={n.id}>{n.g && n.g !== arr[i - 1]?.g && <span className="nav-g">{n.g}</span>}
+            <button className={page === n.id ? 'on' : ''} onClick={() => go(n.id)} aria-current={page === n.id ? 'page' : undefined}>
               <n.icon size={18} /><span>{n.l}</span>
               {n.id === 'obras' && <em>{db.obras.length}</em>}
-            </button>
+              {n.id === 'crm' && <em>{db.opps.filter((o) => o.status === 'Ativa').length}</em>}
+            </button></React.Fragment>
           ))}
         </nav>
         <div className="side-card">
           <span className="lbl">Visualizar como</span>
           <select value={role} onChange={(e) => { setRole(e.target.value); toast('Perfil de demonstração alterado', `Navegando como ${e.target.value}. Permissões apenas visuais.`, 'info'); }} aria-label="Perfil de acesso de demonstração">
-            {ROLES.filter((r) => r !== 'Cliente').map((r) => <option key={r}>{r}</option>)}
+            {STAFF_ROLES.map((r) => <option key={r}>{r}</option>)}
           </select>
           <button className="btn lime sm full" onClick={goClient}><Smartphone size={15} />Abrir app do cliente</button>
         </div>
@@ -124,8 +132,9 @@ export function AdminApp() {
               {page === 'obras' && !obra && <ObrasPage go={go} />}
               {page === 'obras' && obra && <ObraPanel o={obra} go={go} />}
               {page === 'cams' && <CamerasPage go={go} />}
-              {page === 'fin' && <FinPage />}
-              {page === 'docs' && <DocsPage />}
+              {page === 'crm' && <CrmModule />}
+              {page === 'fin' && <FinanceModule />}
+              {page === 'docs' && <DocsCenter ctx={{ kind: 'staff', role, autor: 'Helena Rocha' }} />}
               {page === 'clientes' && <ClientesPage go={go} />}
               {page === 'equipe' && <EquipePage />}
             </>
@@ -142,9 +151,9 @@ export function AdminApp() {
 
       <Drawer open={bell} onClose={() => setBell(false)} title="Alertas operacionais">
         {alerts.length ? alerts.map((a, i) => (
-          <button key={i} className="alert-row" onClick={() => { setBell(false); go('obras', a.o.id); }}>
+          <button key={i} className="alert-row" onClick={() => { setBell(false); go(...(a.to || ['obras', a.o.id])); }}>
             <span className={`al-i s-${a.sev}`}><a.icon size={16} /></span>
-            <div><b>{a.txt}</b><span>{a.o.id} · {a.o.nome}</span></div><ChevronRight size={16} />
+            <div><b>{a.txt}</b><span>{a.sub || `${a.o.id} · ${a.o.nome}`}</span></div><ChevronRight size={16} />
           </button>
         )) : <Empty title="Sem alertas" text="Tudo em ordem nas obras." />}
       </Drawer>
@@ -154,7 +163,7 @@ export function AdminApp() {
 
 // ================= DASHBOARD =================
 function Dashboard({ go, alerts }) {
-  const { db } = useStore();
+  const { db, role } = useStore();
   const [per, setPer] = useState('6m');
   const [emp, setEmp] = useState('Todos');
   const [resp, setResp] = useState('Todos');
@@ -185,6 +194,8 @@ function Dashboard({ go, alerts }) {
 
   return (
     <div className="stack-l">
+      <ExecSummary go={go} />
+      <div className="sec-h"><h2>Operação das obras</h2><span className="muted sm">Cronograma, etapas e alertas de campo</span></div>
       <div className="filters">
         <Seg value={per} onChange={setPer} options={[{ v: '3m', l: '3 meses' }, { v: '6m', l: '6 meses' }, { v: '12m', l: '12 meses' }]} label="Período" />
         <select value={emp} onChange={(e) => setEmp(e.target.value)} aria-label="Empreendimento"><option>Todos</option>{db.obras.map((o) => <option key={o.id}>{o.empreendimento}</option>)}</select>
@@ -238,8 +249,8 @@ function Dashboard({ go, alerts }) {
             <div className="c-h"><h3>Alertas operacionais</h3><span className="pill t-bad">{alerts.length}</span></div>
             <div className="alist">
               {alerts.slice(0, 5).map((a, i) => (
-                <button key={i} className="alert-row" onClick={() => go('obras', a.o.id)}>
-                  <span className={`al-i s-${a.sev}`}><a.icon size={16} /></span><div><b>{a.txt}</b><span>{a.o.id} · {a.o.nome}</span></div>
+                <button key={i} className="alert-row" onClick={() => go(...(a.to || ['obras', a.o.id]))}>
+                  <span className={`al-i s-${a.sev}`}><a.icon size={16} /></span><div><b>{a.txt}</b><span>{a.sub || `${a.o.id} · ${a.o.nome}`}</span></div>
                 </button>
               ))}
               {!alerts.length && <Empty title="Sem alertas" />}
@@ -300,6 +311,44 @@ function Dashboard({ go, alerts }) {
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+function ExecSummary({ go }) {
+  const { db, role } = useStore();
+  const allowed = NAV_ACCESS[role] || NAV_ACCESS.Administrador;
+  const ativas = db.obras.filter((o) => !['Concluída', 'Entregue'].includes(o.status));
+  const concl = db.obras.length - ativas.length;
+  const media = ativas.length ? Math.round(ativas.reduce((a, o) => a + obraProgress(o), 0) / ativas.length) : 0;
+  const k = crmKpis(db);
+  const ano = db.config.ano;
+  const E = cashEntries(db).filter((e) => e.status !== 'Cancelado' && e.pagamento && e.pagamento.startsWith(ano));
+  const rec = E.filter((e) => e.tipo === 'receita').reduce((a, e) => a + e.valor, 0);
+  const des = E.filter((e) => e.tipo === 'despesa').reduce((a, e) => a + e.valor, 0);
+  const resPrev = db.obras.map((o) => obraFinance(db, o)).filter((f) => f.venda).reduce((a, f) => a + f.resultado, 0);
+  const docsPend = allDocs(db).filter(isDocPending).length;
+  const corrAtivos = db.corretores.filter((c) => c.ativo).length;
+  const showFin = allowed.includes('fin') || role === 'Administrador';
+  const quick = [
+    { id: 'obras', icon: Building2, t: 'Operação', d: `${ativas.length} obras em andamento · ${media}% médio` },
+    { id: 'crm', icon: Handshake, t: 'Comercial', d: `${k.ativas} oportunidades · ${db.opps.filter((o) => o.reserva?.status === 'Solicitada' && o.status === 'Ativa').length} reserva(s) para aprovar` },
+    { id: 'fin', icon: Wallet, t: 'Financeiro', d: `Caixa ${fmtK(cashBalance(db))} · ${db.comissoes.filter((c) => c.status === 'Em aprovação').length} comissão(ões) em aprovação` },
+    { id: 'docs', icon: FolderOpen, t: 'Documental', d: `${docsPend} documento(s) pendente(s)` },
+  ].filter((q) => allowed.includes(q.id));
+  return (
+    <div className="stack-m">
+      <div className="exec">
+        <button className="c exk" onClick={() => go('obras')}><span>Obras em andamento</span><b>{ativas.length}</b><em>{concl} concluída(s)</em></button>
+        <button className="c exk" onClick={() => go('obras')}><span>Evolução média</span><b>{media}%</b><Bar value={media} h={5} /></button>
+        <button className="c exk lime" onClick={() => allowed.includes('crm') && go('crm')}><span>Pipeline comercial</span><b>{fmtK(k.pipeline)}</b><em>{k.ativas} oportunidades ativas</em></button>
+        <button className="c exk" onClick={() => allowed.includes('crm') && go('crm')}><span>VGV contratado</span><b>{fmtK(k.vgv)}</b><em>{k.vendidos} unidades vendidas</em></button>
+        {showFin && <button className="c exk" onClick={() => allowed.includes('fin') && go('fin')}><span>Receitas x despesas {ano}</span><b className="sm2">{fmtK(rec)} <small>/ {fmtK(des)}</small></b><em>realizadas no ano (caixa)</em></button>}
+        {showFin && <button className="c exk deep" onClick={() => allowed.includes('fin') && go('fin')}><span>Resultado previsto</span><b>{fmtK(resPrev)}</b><em>obras vendidas · venda − custo projetado</em></button>}
+        <button className="c exk" onClick={() => allowed.includes('crm') && go('crm')}><span>Corretores ativos</span><b>{corrAtivos}</b><em>{db.opps.filter((o) => o.criadoEm.startsWith(TODAY.slice(0, 7))).length} leads novos no mês</em></button>
+        <button className={`c exk ${docsPend ? 'warnk' : ''}`} onClick={() => allowed.includes('docs') && go('docs')}><span>Documentos pendentes</span><b>{docsPend}</b><em>em todas as áreas</em></button>
+      </div>
+      <div className="quick">{quick.map((q) => <button key={q.id} className="c qk" onClick={() => go(q.id)}><span className="qk-i"><q.icon size={20} /></span><div><b>{q.t}</b><span>{q.d}</span></div><ArrowUpRight size={18} /></button>)}</div>
     </div>
   );
 }
@@ -777,6 +826,14 @@ function EquipePage() {
   };
   return (
     <div className="stack-l">
+      <section className="c">
+        <div className="c-h"><h3>Configurações da operação</h3><span className="muted xs">valores demonstrativos</span></div>
+        <div className="form-g cfg">
+          <Field label="Meta comercial anual (R$)"><input inputMode="decimal" value={db.config.metaAnual} onChange={(e) => update((d) => { d.config.metaAnual = Number(e.target.value) || 0; })} /></Field>
+          <Field label="Comissão padrão de corretores (%)"><input type="number" step="0.5" value={db.config.comissaoPadrao} onChange={(e) => update((d) => { d.config.comissaoPadrao = Number(e.target.value) || 0; })} /></Field>
+          <Field label="Saldo inicial do caixa (R$)" hint={`Base do saldo em ${fmtDate(db.config.saldoData)}`}><input inputMode="decimal" value={db.config.saldoInicial} onChange={(e) => update((d) => { d.config.saldoInicial = Number(e.target.value) || 0; })} /></Field>
+        </div>
+      </section>
       <div className="note"><ShieldCheck size={14} />As permissões abaixo são estados de demonstração no frontend. Em produção: autenticação segura, autorização validada no servidor por função e por obra, e registro de auditoria.</div>
       <div className="bento">
         <section className="c span5">
@@ -804,7 +861,7 @@ function EquipePage() {
         <div className="form-g one">
           <Field label="Nome *" error={err.nome}><input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></Field>
           <Field label="E-mail *" error={err.email}><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-          <Field label="Função"><select value={f.papel} onChange={(e) => setF({ ...f, papel: e.target.value })}>{ROLES.filter((r) => r !== 'Cliente').map((r) => <option key={r}>{r}</option>)}</select></Field>
+          <Field label="Função"><select value={f.papel} onChange={(e) => setF({ ...f, papel: e.target.value })}>{STAFF_ROLES.map((r) => <option key={r}>{r}</option>)}</select></Field>
         </div>
       </Modal>
     </div>
