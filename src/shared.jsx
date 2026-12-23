@@ -3,6 +3,8 @@ import { Maximize2, Minimize2, WifiOff, Radio, ChevronLeft, ChevronRight, FileTe
 import { HouseArt, Symbol } from './art.jsx';
 import { STAGES, obraProgress, currentStageIdx, stageProgress } from './data.js';
 import { Modal, useTick, fmtDate, Pill, useStore } from './ui.jsx';
+import { downloadDoc } from './docs.jsx';
+import { docLabel, DOC_TONE } from './biz.js';
 
 export const phaseOf = (o) => {
   const p = obraProgress(o);
@@ -101,7 +103,7 @@ export function DocViewer({ doc, onClose, client }) {
     <Modal open={!!doc} onClose={onClose} title={doc.nome} wide footer={
       <>
         <span className="muted sm">Visualização demonstrativa · {doc.tamanho}</span>
-        <button className="btn pri" onClick={() => toast('Download simulado', `"${doc.nome}" — no produto real, via link temporário e privado.`)}><Download size={16} />Baixar</button>
+        <button className="btn pri" onClick={() => downloadDoc(doc, db, toast)}><Download size={16} />Baixar</button>
       </>
     }>
       <div className="docpage">
@@ -113,8 +115,8 @@ export function DocViewer({ doc, onClose, client }) {
         <div className="docsig"><span /><span /></div>
       </div>
       <div className="row gap wrap" style={{ marginTop: 12 }}>
-        <Pill>{doc.status}</Pill>
-        <span className="pill t-mute">{doc.categoria}</span>
+        <Pill tone={DOC_TONE[doc.status]}>{docLabel(doc)}</Pill>
+        <span className="pill t-mute">{doc.grupo || doc.categoria}</span>
         {!client && <span className={`pill ${doc.visibilidade === 'cliente' ? 't-lime' : 't-mute'}`}><ShieldCheck size={12} />{doc.visibilidade === 'cliente' ? 'Visível ao cliente' : 'Somente interno'}</span>}
       </div>
     </Modal>

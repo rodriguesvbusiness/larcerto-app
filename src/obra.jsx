@@ -7,7 +7,9 @@ import { STAGES, TODAY, stageProgress, obraProgress, currentStageIdx, stageState
 import { useStore, Pill, Bar, Ring, Modal, Drawer, Empty, Field, Seg, Tabs, Avatar, fmtBRL, fmtK, fmtDate, fmtShort, DemoTag } from './ui.jsx';
 import { HouseArt } from './art.jsx';
 import { ObraImg, CamFeed, CamModal, PhotoModal } from './shared.jsx';
-import { ObraForm, FinPanel, DocsPanel, pendencias } from './admin.jsx';
+import { ObraForm, FinPanel, pendencias } from './admin.jsx';
+import { ObraFinanceView } from './finance.jsx';
+import { DocsCenter } from './docs.jsx';
 
 const nowStamp = () => `${TODAY} ${new Date().toTimeString().slice(0, 5)}`;
 export function notify(d, obraId, tipo, titulo, texto) {
@@ -22,7 +24,7 @@ export function ObraPanel({ o, go }) {
   const p = obraProgress(o);
   const ci = currentStageIdx(o);
   const fs = finSummary(o);
-  const finOk = ['Administrador', 'Gestor de obras'].includes(role);
+  const finOk = ['Administrador', 'Gestor de obras', 'Financeiro'].includes(role);
   const canEdit = ['Administrador', 'Gestor de obras', 'Engenheiro'].includes(role);
   const cliente = db.clientes.filter((c) => o.clienteIds.includes(c.id));
   const tabs = [
@@ -64,8 +66,8 @@ export function ObraPanel({ o, go }) {
       {tab === 'diario' && <Diario o={o} />}
       {tab === 'cams' && <ObraCams o={o} />}
       {tab === 'gal' && <Galeria o={o} />}
-      {tab === 'fin' && (finOk ? <FinPanel obras={[o]} compact /> : <div className="c"><Empty icon={Lock} title="Acesso restrito" text={`O perfil "${role}" não visualiza o financeiro interno (demonstração de permissões).`} /></div>)}
-      {tab === 'docs' && <DocsPanel obraId={o.id} />}
+      {tab === 'fin' && (finOk ? <ObraFinanceView o={o} /> : <div className="c"><Empty icon={Lock} title="Acesso restrito" text={`O perfil "${role}" não visualiza o financeiro interno (demonstração de permissões).`} /></div>)}
+      {tab === 'docs' && <DocsCenter ctx={{ kind: 'staff', role, autor: 'Helena Rocha' }} obraId={o.id} />}
       {tab === 'equipe' && <ObraEquipe o={o} />}
       {tab === 'cliente' && <ObraCliente o={o} cliente={cliente} />}
 

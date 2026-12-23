@@ -19,7 +19,9 @@ export const statusTone = (s) => ({
   'Em construção': 'ok', 'Em atraso': 'bad', Planejamento: 'mute', 'Em vistoria': 'info', Concluída: 'lime', Entregue: 'deep',
   Concluído: 'lime', 'Em andamento': 'ok', 'Aguardando conferência': 'warn', Pendente: 'mute', Próxima: 'info', Futura: 'mute', Atrasada: 'bad',
   Pago: 'ok', 'A vencer': 'warn', Aprovado: 'ok', Assinado: 'ok', Válido: 'ok', Conferido: 'ok', Emitido: 'ok', 'Em análise': 'warn', 'Em elaboração': 'mute', 'Aguardando assinatura': 'warn',
-  Ativo: 'ok', 'Em assinatura': 'warn', Inativo: 'mute', Aberto: 'warn', Respondido: 'info', 'Em atendimento': 'info',
+  Ativo: 'ok', 'Em assinatura': 'warn', Inativo: 'mute', Aberto: 'warn', Respondido: 'info', 'Em atendimento': 'info', Cancelado: 'mute', Cancelada: 'mute',
+  Ativa: 'ok', Ganha: 'lime', Perdida: 'bad', Solicitada: 'warn', Recusada: 'bad', Disponível: 'ok', Reservado: 'warn', Vendido: 'deep',
+  'Em aprovação': 'warn', Aprovada: 'info', Paga: 'ok', Estimada: 'mute', Recebido: 'info', Atrasado: 'bad', Previsto: 'mute',
 }[s] || 'mute');
 
 export function Pill({ children, tone, dot = true, className = '' }) {
@@ -139,7 +141,7 @@ export function Seg({ value, onChange, options, size, label }) {
       {options.map((o) => {
         const v = typeof o === 'string' ? o : o.v;
         const l = typeof o === 'string' ? o : o.l;
-        return <button key={v} role="tab" aria-selected={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{o.icon && <o.icon size={15} />}{l}</button>;
+        return <button type="button" key={v} role="tab" aria-selected={value === v} className={value === v ? 'on' : ''} onClick={() => onChange(v)}>{o.icon && <o.icon size={15} />}{l}</button>;
       })}
     </div>
   );
@@ -149,7 +151,7 @@ export function Tabs({ value, onChange, tabs }) {
   return (
     <div className="tabs scroll" role="tablist">
       {tabs.map((t) => (
-        <button key={t.v} role="tab" aria-selected={value === t.v} className={value === t.v ? 'on' : ''} onClick={() => onChange(t.v)}>
+        <button type="button" key={t.v} role="tab" aria-selected={value === t.v} className={value === t.v ? 'on' : ''} onClick={() => onChange(t.v)}>
           {t.icon && <t.icon size={15} />}{t.l}{t.n != null && <em>{t.n}</em>}
         </button>
       ))}
@@ -173,3 +175,25 @@ export function useTick(ms = 1000) {
 export function DemoTag({ children = 'Dados demonstrativos' }) {
   return <span className="demotag">{children}</span>;
 }
+
+// PDF mínimo (texto) gerado no navegador — usado para download e visualização demonstrativos
+const pdfEsc = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, ' ').replace(/([()\\])/g, '\\$1');
+export function makePdf(title, lines = []) {
+  const body = ['BT /F1 18 Tf 56 780 Td (' + pdfEsc(title) + ') Tj ET', 'BT /F1 9 Tf 56 760 Td (LARCERTO Digital - documento demonstrativo, dados ficticios) Tj ET']
+    .concat(lines.slice(0, 40).map((l, i) => `BT /F1 11 Tf 56 ${728 - i * 18} Td (${pdfEsc(l)}) Tj ET`)).join('\n');
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let out = '%PDF-1.4\n'; const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+  return new Blob([out], { type: 'application/pdf' });
+}
+export function downloadBlob(blob, name) {
+  try {
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000); return true;
+  } catch { return false; }
+}
+export const slug = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+export const toCsv = (rows) => rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');

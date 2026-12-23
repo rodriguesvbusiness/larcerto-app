@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Eye, EyeOff, ArrowRight, Building2, Smartphone, KeyRound, RotateCcw, ShieldCheck, Sun, Moon, Mail, CheckCircle2 } from 'lucide-react';
-import { buildDB } from './data.js';
+import { Eye, EyeOff, ArrowRight, Building2, Smartphone, BriefcaseBusiness, KeyRound, RotateCcw, ShieldCheck, Sun, Moon, Mail, CheckCircle2 } from 'lucide-react';
+import { buildDB, migrate } from './biz.js';
 import { Store, Toasts, Modal, Field, Seg } from './ui.jsx';
 import { Logo, Diamonds, HouseArt } from './art.jsx';
 import { AdminApp } from './admin.jsx';
 import { ClientApp } from './client.jsx';
+import { CorretorApp } from './corretor.jsx';
 import './styles.css';
 
 const KEY = 'larcerto-digital-demo-v1';
-const load = () => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); if (d && d.v === 1) return d; } } catch { /* sem storage */ } return buildDB(); };
+const load = () => { try { const s = localStorage.getItem(KEY); if (s) { const d = JSON.parse(s); if (d && (d.v === 1 || d.v === 2)) return migrate(d); } } catch { /* sem storage */ } return buildDB(); };
 
 function Login({ onEnter, mode, setMode, reset }) {
   const [perfil, setPerfil] = useState('equipe');
@@ -22,7 +23,7 @@ function Login({ onEnter, mode, setMode, reset }) {
   const [recMail, setRecMail] = useState('');
   const [recSent, setRecSent] = useState(false);
   const [recErr, setRecErr] = useState('');
-  const swap = (p) => { setPerfil(p); setEmail(p === 'equipe' ? 'helena@larcerto.demo' : 'mariana@cliente.demo'); setErr({}); };
+  const swap = (p) => { setPerfil(p); setEmail(p === 'equipe' ? 'helena@larcerto.demo' : p === 'corretor' ? 'andre@parceiro.demo' : 'mariana@cliente.demo'); setErr({}); };
   const submit = (e) => {
     e.preventDefault();
     const er = {};
@@ -50,14 +51,14 @@ function Login({ onEnter, mode, setMode, reset }) {
         <form onSubmit={submit} className="lform" noValidate>
           <div className="only-m"><Logo dark={mode === 'dark'} size={24} /></div>
           <div>
-            <span className={`envtag ${perfil}`}>{perfil === 'equipe' ? <><Building2 size={14} />Ambiente: Gestão LARCERTO</> : <><Smartphone size={14} />Ambiente: Portal do cliente</>}</span>
+            <span className={`envtag ${perfil}`}>{perfil === 'equipe' ? <><Building2 size={14} />Ambiente: Gestão LARCERTO</> : perfil === 'corretor' ? <><BriefcaseBusiness size={14} />Ambiente: LARCERTO Parceiros</> : <><Smartphone size={14} />Ambiente: Portal do cliente</>}</span>
             <h2>Entrar</h2>
             <p className="muted">Acesse a plataforma LARCERTO Digital.</p>
           </div>
           <div className="demo-sel">
             <span className="lbl">Seletor de demonstração</span>
-            <Seg value={perfil} onChange={swap} options={[{ v: 'equipe', l: 'Equipe LARCERTO', icon: Building2 }, { v: 'cliente', l: 'Cliente', icon: Smartphone }]} label="Perfil de demonstração" />
-            <span className="xs muted">Alterna perfis apenas para apresentar o produto. Não é autenticação real.</span>
+            <Seg value={perfil} onChange={swap} options={[{ v: 'equipe', l: 'Equipe', icon: Building2 }, { v: 'corretor', l: 'Corretor', icon: BriefcaseBusiness }, { v: 'cliente', l: 'Cliente', icon: Smartphone }]} label="Perfil de demonstração" />
+            <span className="xs muted">Três perfis demonstrativos para apresentar o produto. Não é autenticação real.</span>
           </div>
           <Field label="E-mail" error={err.email}><div className="inp-i"><Mail size={17} /><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" id="lg-email" /></div></Field>
           <Field label="Senha" error={err.pw}>
@@ -86,13 +87,14 @@ function App({ boot }) {
   const [mode, setModeS] = useState(boot.mode || (document.documentElement.dataset.theme === 'dark' ? 'dark' : document.documentElement.dataset.theme === 'light' ? 'light' : window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   const [role, setRole] = useState(boot.role || 'Administrador');
   const [clientCtx, setClientCtx] = useState(boot.clientCtx || { clienteId: 'CL-01', obraId: null });
+  const [corretorId, setCorretorId] = useState(boot.corretorId || 'CR-01');
   const [toasts, setToasts] = useState([]);
   const setMode = (m) => setModeS(m);
 
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* */ } }, [db]);
   useEffect(() => { document.body.dataset.mode = mode; }, [mode]);
   const snap = useRef({});
-  snap.current = { screen, mode, role, clientCtx };
+  snap.current = { screen, mode, role, clientCtx, corretorId };
   useEffect(() => { try { window.claude?.hot?.snapshot?.(() => snap.current); } catch { /* */ } }, []);
 
   const update = useCallback((fn) => { const d = structuredClone(ref.current); fn(d); ref.current = d; setDb(d); }, []);
@@ -104,7 +106,7 @@ function App({ boot }) {
   const reset = () => { const d = buildDB(); ref.current = d; setDb(d); toast('Dados restaurados', 'Base demonstrativa original carregada.'); };
 
   const store = {
-    db, update, toast, mode, setMode, role, setRole, clientCtx, setClientCtx,
+    db, update, toast, mode, setMode, role, setRole, clientCtx, setClientCtx, corretorId, setCorretorId,
     logout: () => setScreen('login'),
     goClient: (clienteId, obraId) => { setClientCtx({ clienteId: typeof clienteId === 'string' ? clienteId : 'CL-01', obraId: obraId || null }); setScreen('client'); },
     backToAdmin: () => setScreen('admin'),
@@ -112,9 +114,10 @@ function App({ boot }) {
   return (
     <Store.Provider value={store}>
       <div className="app" data-mode={mode}>
-        {screen === 'login' && <Login mode={mode} setMode={setMode} reset={reset} onEnter={(p) => { if (p === 'cliente') { setClientCtx({ clienteId: 'CL-01', obraId: null }); setScreen('client'); } else setScreen('admin'); toast(p === 'cliente' ? 'Bem-vinda, Mariana' : 'Bem-vinda, Helena', 'Sessão de demonstração iniciada.'); }} />}
+        {screen === 'login' && <Login mode={mode} setMode={setMode} reset={reset} onEnter={(p) => { if (p === 'cliente') { setClientCtx({ clienteId: 'CL-01', obraId: null }); setScreen('client'); } else if (p === 'corretor') { setCorretorId('CR-01'); setScreen('corretor'); } else setScreen('admin'); toast(p === 'cliente' ? 'Bem-vinda, Mariana' : p === 'corretor' ? 'Bem-vindo, André' : 'Bem-vinda, Helena', 'Sessão de demonstração iniciada.'); }} />}
         {screen === 'admin' && <AdminApp />}
         {screen === 'client' && <ClientApp />}
+        {screen === 'corretor' && <CorretorApp />}
         <Toasts list={toasts} />
       </div>
     </Store.Provider>

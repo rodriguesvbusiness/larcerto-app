@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Home, HardHat, Video, FolderOpen, UserRound, Bell, ChevronLeft, ChevronRight, ChevronDown, CheckCircle2, Circle, Clock, CalendarDays, Images, ListChecks, MessageCircle,
-  Maximize2, Minimize2, Eye, Download, FileText, AlertCircle, Sun, Moon, LogOut, Send, Phone, Key, ShieldCheck, Sparkles, Ruler, BedDouble, MapPin, Wrench, ArrowLeft, Building2, GitCompare, Lock,
+  Maximize2, Minimize2, Eye, Download, Wallet, Upload, FileText, AlertCircle, Sun, Moon, LogOut, Send, Phone, Key, ShieldCheck, Sparkles, Ruler, BedDouble, MapPin, Wrench, ArrowLeft, Building2, GitCompare, Lock,
 } from 'lucide-react';
 import { STAGES, TODAY, stageProgress, obraProgress, currentStageIdx, stageState, pd, addDays, CLIENT_DOC_GROUP } from './data.js';
-import { useStore, Pill, Bar, Ring, Modal, Empty, Field, Seg, Avatar, fmtDate, fmtShort, fmtLong, DemoTag, cap } from './ui.jsx';
+import { useStore, Pill, Bar, Ring, Modal, Empty, Field, Seg, Avatar, fmtDate, fmtShort, fmtLong, DemoTag, cap, fmtBRL } from './ui.jsx';
 import { Logo, Symbol, HouseArt, FloorPlan, Diamonds } from './art.jsx';
 import { ObraImg, CamFeed, Compare, PhotoModal, DocViewer, phaseOf } from './shared.jsx';
+import { docLabel, isDocPending, DOC_TONE, finStatus, allDocs, normalizeDoc, GROUP_PERFIS } from './biz.js';
+import { downloadDoc } from './docs.jsx';
 
 const SAY = { 'Concluída': 'Concluída', 'Em andamento': 'Em andamento', Próxima: 'Próxima etapa', Futura: 'Etapa futura' };
 const nextFriday = () => { const d = pd(TODAY); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7)); return d; };
@@ -41,6 +43,7 @@ export function ClientApp() {
       {top.s === 'notifs' && <Notifs {...ctx} />}
       {top.s === 'atend' && <Atendimento {...ctx} />}
       {top.s === 'conquista' && <Conquista {...ctx} />}
+      {top.s === 'fin' && <ClFinanceiro {...ctx} />}
     </>
   ) : (
     <>
@@ -175,10 +178,14 @@ function Inicio({ o, cli, obras, push, goTab, notifs, unread, setSheet }) {
         <button className="c cl-tile" onClick={() => push('jornada')}><ListChecks size={20} /><b>Jornada da construção</b><span>{o.etapas.filter((e) => stageProgress(e, o.pesosIguais) >= 100).length} de 13 etapas</span></button>
         <button className="c cl-tile" onClick={() => push('atend')}><MessageCircle size={20} /><b>Atendimento</b><span>Fale com a LARCERTO</span></button>
       </div>
+      <div className="cl-duo">
+        <button className="c cl-tile" onClick={() => push('fin')}><Wallet size={20} /><b>Meu financeiro</b><span>Parcelas e pagamentos</span></button>
+        <button className="c cl-tile" onClick={() => push('galeria')}><Images size={20} /><b>Evolução da obra</b><span>Fotos semana a semana</span></button>
+      </div>
 
       <section>
         <div className="row between cl-sec"><h3>Documentos recentes</h3><button className="link" onClick={() => goTab('docs')}>Ver todos</button></div>
-        <div className="c cl-list">{docs.map((d) => <div key={d.id} className="cl-li"><FileText size={18} /><div className="grow"><b>{d.nome}</b><span>{fmtDate(d.data)}</span></div><Pill dot={false}>{d.status}</Pill></div>)}</div>
+        <div className="c cl-list">{docs.map((d) => <div key={d.id} className="cl-li"><FileText size={18} /><div className="grow"><b>{d.nome}</b><span>{fmtDate(d.data)}</span></div><Pill dot={false} tone={DOC_TONE[d.status]}>{docLabel(d)}</Pill></div>)}</div>
       </section>
 
       <section>
@@ -379,33 +386,92 @@ function ClCams({ o }) {
 
 // ---------- DOCUMENTOS ----------
 const CL_CATS = ['Contrato', 'Projeto do imóvel', 'Documentação', 'Comprovantes', 'Vistorias', 'Garantias', 'Manual do proprietário'];
-function ClDocs({ o, toast }) {
+function ClDocs({ o, cli }) {
+  const { db, update, toast } = useStore();
   const [cat, setCat] = useState('Todos');
   const [view, setView] = useState(null);
+  const [scope, setScope] = useState('obra');
   const docs = o.docs.filter((d) => d.visibilidade === 'cliente');
-  const pend = docs.filter((d) => ['Pendente', 'Aguardando assinatura'].includes(d.status));
+  const pessoais = allDocs(db).filter((d) => d.clienteId === cli.id && d.grupo === 'Documentos pessoais dos clientes');
+  const pend = [...docs, ...pessoais].filter(isDocPending);
   const list = docs.filter((d) => cat === 'Todos' || CLIENT_DOC_GROUP[d.categoria] === cat);
+  const send = (fl) => {
+    if (!fl) return;
+    if (fl.size > 15 * 1024 * 1024) return toast('Arquivo muito grande', 'Limite de 15 MB.', 'error');
+    update((d) => { d.docs.unshift(normalizeDoc({ id: `CLD-${Date.now() % 1000000}`, nome: fl.name.replace(/\.[^.]+$/, ''), grupo: 'Documentos pessoais dos clientes', categoria: 'Documentos do cliente', status: 'Recebido', data: TODAY, resp: cli.nome, versao: 'v1', tamanho: `${(fl.size / 1048576).toFixed(1).replace('.', ',')} MB`, visibilidade: 'cliente' }, { clienteId: cli.id, arquivo: fl.name, perfis: GROUP_PERFIS['Documentos pessoais dos clientes'] })); });
+    toast('Documento enviado', 'A equipe LARCERTO vai analisar. Envio demonstrativo.');
+  };
+  const Row = ({ d, sub }) => (
+    <div className="cl-li">
+      <span className="docic"><FileText size={18} /></span>
+      <div className="grow"><b>{d.nome}</b><span>{fmtDate(d.data)} · {sub}</span></div>
+      <Pill dot={false} tone={DOC_TONE[d.status]}>{docLabel(d)}</Pill>
+      <button className="ib sm" onClick={() => setView(d)} aria-label={`Ver ${d.nome}`}><Eye size={16} /></button>
+    </div>
+  );
   return (
     <div className="cl-pad stack-m">
       <div><h1 className="cl-h2">Meus documentos</h1><p className="sm muted">{o.nome}</p></div>
       {pend.length > 0 && (
         <div className="c pend">
           <div className="row gap-s"><AlertCircle size={18} /><b>{pend.length} documento(s) precisam da sua atenção</b></div>
-          {pend.map((d) => <button key={d.id} className="cl-li" onClick={() => setView(d)}><FileText size={18} /><div className="grow"><b>{d.nome}</b><span>{d.status}</span></div><ChevronRight size={16} /></button>)}
+          {pend.map((d) => <button key={d.id} className="cl-li" onClick={() => setView(d)}><FileText size={18} /><div className="grow"><b>{d.nome}</b><span>{docLabel(d)}</span></div><ChevronRight size={16} /></button>)}
         </div>
       )}
-      <div className="chips scroll">{['Todos', ...CL_CATS].map((c) => <button key={c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>{c}</button>)}</div>
-      <div className="c cl-list">
-        {list.map((d) => (
-          <div key={d.id} className="cl-li">
-            <span className="docic"><FileText size={18} /></span>
-            <div className="grow"><b>{d.nome}</b><span>{fmtDate(d.data)} · {CLIENT_DOC_GROUP[d.categoria]}</span></div>
-            <button className="ib sm" onClick={() => setView(d)} aria-label={`Ver ${d.nome}`}><Eye size={16} /></button>
+      <Seg value={scope} onChange={setScope} options={[{ v: 'obra', l: 'Da obra' }, { v: 'pessoais', l: `Pessoais (${pessoais.length})` }]} size="sm" label="Tipo de documento" />
+      {scope === 'obra' ? (
+        <>
+          <div className="chips scroll">{['Todos', ...CL_CATS].map((c) => <button key={c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(c)}>{c}</button>)}</div>
+          <div className="c cl-list">
+            {list.map((d) => <Row key={d.id} d={d} sub={CLIENT_DOC_GROUP[d.categoria]} />)}
+            {!list.length && <Empty icon={FolderOpen} title="Nenhum documento nesta categoria" text="Quando a equipe publicar, ele aparece aqui." />}
           </div>
-        ))}
-        {!list.length && <Empty icon={FolderOpen} title="Nenhum documento nesta categoria" text="Quando a equipe publicar, ele aparece aqui." />}
-      </div>
+        </>
+      ) : (
+        <>
+          <label className="drop sm"><input type="file" hidden accept=".pdf,image/*" onChange={(e) => send(e.target.files[0])} /><Upload size={18} /><b>Enviar documento pessoal</b></label>
+          <div className="c cl-list">
+            {pessoais.map((d) => <Row key={d.id} d={d} sub="Pessoal" />)}
+            {!pessoais.length && <Empty icon={FolderOpen} title="Nenhum documento pessoal" text="RG, comprovantes e demais documentos enviados aparecem aqui." />}
+          </div>
+          <p className="xs muted">Seus documentos pessoais são visíveis apenas para você e para a equipe autorizada da LARCERTO.</p>
+        </>
+      )}
       <DocViewer doc={view} onClose={() => setView(null)} client />
+    </div>
+  );
+}
+
+// ---------- FINANCEIRO INDIVIDUAL ----------
+function ClFinanceiro({ o, cli, pop }) {
+  const { db } = useStore();
+  const ops = db.opps.filter((x) => x.status === 'Ganha' && x.clienteId === cli.id && db.imoveis.find((u) => u.id === x.imovelId)?.obraId === o.id);
+  const op = ops[0];
+  const parcelas = op ? db.lancamentos.filter((l) => l.oppId === op.id && l.tipo === 'receita' && l.status !== 'Cancelado').sort((a, b) => (a.vencimento > b.vencimento ? 1 : -1)) : [];
+  const pago = parcelas.filter((l) => l.pagamento).reduce((a, l) => a + l.valor, 0);
+  const aberto = parcelas.filter((l) => !l.pagamento);
+  const prox = aberto[0];
+  const total = op?.valor || 0;
+  return (
+    <div className="cl-pad stack-m">
+      <Head title="Meu financeiro" onBack={pop} />
+      {!op ? <Empty icon={Wallet} title="Sem plano de pagamento" text="O plano aparece aqui após a confirmação da compra." /> : (
+        <>
+          <section className="cl-hero lime">
+            <span className="k-l">Valor do imóvel</span>
+            <b className="cl-hero-t">{fmtBRL(total)}</b>
+            <Bar value={(pago / total) * 100} tone="deep" h={10} label="Valor já pago" />
+            <div className="cl-hero-g"><div><span>Já pago</span><b>{fmtBRL(pago)}</b></div><div><span>A pagar</span><b>{fmtBRL(total - pago)}</b></div></div>
+          </section>
+          {prox && <div className={`c row gap ${finStatus(prox) === 'Atrasado' ? 'pend' : ''}`}><CalendarDays size={20} /><div className="grow"><span className="xs muted">Próximo vencimento</span><b className="block">{prox.descricao.split(' — ')[0]} · {fmtBRL(prox.valor)}</b><span className="xs">{fmtDate(prox.vencimento)}{finStatus(prox) === 'Atrasado' ? ' · em atraso' : ''}</span></div></div>}
+          <div className="c cl-list">
+            {parcelas.map((l) => { const st = finStatus(l); return (
+              <div key={l.id} className="cl-li"><span className={`docic ${st === 'Recebido' ? 'okic' : ''}`}>{st === 'Recebido' ? <CheckCircle2 size={18} /> : st === 'Atrasado' ? <AlertCircle size={18} /> : <Clock size={18} />}</span><div className="grow"><b>{l.descricao.split(' — ')[0]}</b><span>{st === 'Recebido' ? `Pago em ${fmtDate(l.pagamento)}` : `Vence em ${fmtDate(l.vencimento)}`}</span></div><b className="sm">{fmtBRL(l.valor)}</b></div>
+            ); })}
+          </div>
+          <div className="note"><ShieldCheck size={14} />Informações demonstrativas. O repasse do financiamento é feito pelo banco na entrega. Boletos e pagamentos não são processados pelo app.</div>
+        </>
+      )}
     </div>
   );
 }
@@ -504,6 +570,7 @@ function Perfil({ cli, obras, setSheet, push }) {
       <div className="c cl-list">
         <button className="cl-li" onClick={() => (obras.length > 1 ? setSheet(true) : toast('Você possui 1 imóvel', obras[0]?.nome, 'info'))}><Home size={18} /><div className="grow"><b>Meus imóveis</b><span>{obras.length} vinculado(s)</span></div><ChevronRight size={16} /></button>
         <button className="cl-li" onClick={() => push('notifs')}><Bell size={18} /><div className="grow"><b>Notificações</b></div><ChevronRight size={16} /></button>
+        <button className="cl-li" onClick={() => push('fin')}><Wallet size={18} /><div className="grow"><b>Meu financeiro</b><span>Parcelas e pagamentos</span></div><ChevronRight size={16} /></button>
         <button className="cl-li" onClick={() => push('atend')}><MessageCircle size={18} /><div className="grow"><b>Atendimento</b></div><ChevronRight size={16} /></button>
         <button className="cl-li" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}>{mode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}<div className="grow"><b>Tema {mode === 'dark' ? 'claro' : 'escuro'}</b></div></button>
       </div>
@@ -556,7 +623,7 @@ function Conquista({ o, cli, pop }) {
           </ul>
         </div>
         <div className="c cl-list">
-          {items.map(([l, d, I]) => <button key={l} className="cl-li" onClick={() => (d ? setView(d) : toast('Em preparação', `${l} será disponibilizado em breve.`, 'info'))}><I size={18} /><div className="grow"><b>{l}</b><span>{d ? d.status : 'Em preparação'}</span></div><ChevronRight size={16} /></button>)}
+          {items.map(([l, d, I]) => <button key={l} className="cl-li" onClick={() => (d ? setView(d) : toast('Em preparação', `${l} será disponibilizado em breve.`, 'info'))}><I size={18} /><div className="grow"><b>{l}</b><span>{d ? docLabel(d) : 'Em preparação'}</span></div><ChevronRight size={16} /></button>)}
         </div>
         <div className="c deep cl-help"><Wrench size={20} /><b>Assistência pós-entrega</b><span className="sm op8">Garantia e suporte técnico depois da mudança. Estamos por perto.</span><button className="btn lime sm" onClick={() => toast('Assistência solicitada', 'Protocolo simulado criado.')}>Solicitar assistência</button></div>
         <p className="xs muted center">Imagens e datas demonstrativas.</p>
